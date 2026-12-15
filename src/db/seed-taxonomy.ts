@@ -1,11 +1,8 @@
-import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { SEED_CATEGORIES } from "../lib/taxonomy/categories";
 import { SEED_DAWS, SEED_PLUGINS } from "../lib/taxonomy/controlled-values";
 import { categories, daws, plugins } from "./schema";
+import type { AnyPgDatabase } from "./types";
 
-// Accepts any Drizzle Postgres database (postgres-js in scripts, PGlite in tests).
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type AnyPgDatabase = PgDatabase<PgQueryResultHKT, any>;
 
 export interface SeedResult {
   categories: number;
