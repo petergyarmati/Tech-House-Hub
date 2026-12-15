@@ -16,6 +16,7 @@ The product brief is kept outside the repository.
 | Database | PostgreSQL (local: Docker; production: Neon) |
 | ORM / migrations | Drizzle ORM + drizzle-kit (SQL migrations in `drizzle/`) |
 | Validation | Zod, shared between admin forms and the server |
+| Admin sign-in | Neon Auth (`@neon/auth`, managed Better Auth); users live in the `neon_auth` schema |
 | Tests | Vitest; DB tests run real migrations against PGlite (in-process Postgres) |
 
 ## Getting started
@@ -56,6 +57,11 @@ script refuses to run unless `DATABASE_URL` points at localhost.
 | `/browse` | Search and combined filters across the whole library |
 | `/categories/[slug]` | The same browse view scoped to one category |
 | `/videos/[youtubeId]` | Detail page: YouTube embed, chapters, metadata, related tutorials |
+| `/admin` | Editor dashboard: status counts, videos needing review |
+| `/admin/videos`, `/new`, `/[id]` | List, create and edit videos (metadata, taxonomy, chapters, resources, status) |
+| `/admin/channels` | Creator channels |
+| `/admin/taxonomy` | Categories (description, group, order, visibility), tags, DAWs, plugins |
+| `/auth/sign-in`, `/auth/sign-up` | Editor sign-in; sign-up only accepts addresses in `EDITOR_EMAILS` |
 
 Browse state lives in the URL (`?q=…&daw=fl-studio&daw=ableton-live&difficulty=beginner&sort=title&page=2`),
 so every result list is linkable. Values within one filter are OR-ed; different filters
@@ -74,8 +80,11 @@ src/
     migrate.ts, seed.ts     CLI entry points
     sample-data.ts          Local-only placeholder videos
   components/               Reusable UI (video card, browse view, filters, player)
+  proxy.ts                  Redirects signed-out visitors away from /admin
   server/
     db.ts                   Shared connection (server-only)
+    auth/                   Neon Auth instance and the editor check (requireEditor)
+    admin/                  Admin reads/writes (transactions, duplicate checks)
     catalog/queries.ts      Read queries; take `db` as an argument so tests use PGlite
     catalog/index.ts        Request-time wrappers used by Server Components
   lib/
@@ -85,6 +94,29 @@ src/
     youtube.ts              Video-ID parsing and official watch/embed URLs
     time.ts, slug.ts        Timestamp and slug helpers
 ```
+
+## Admin access
+
+Admin pages and every admin server action check the session on the server
+(`requireEditor`). The proxy redirect is only a convenience. A user is an editor when:
+
+- they have the `admin` role in Neon Auth (set it in the Neon Console or via the
+  Better Auth admin API), **or**
+- their email is in `EDITOR_EMAILS` **and** verified.
+
+The email must be verified because Neon Auth's sign-up endpoint is public: anyone
+could register an unverified account using an editor's address. Turn on email
+verification in Neon Auth, or give editors the `admin` role.
+
+Setup:
+
+1. In the Neon Console, enable Auth on the project/branch that holds the database.
+2. Set `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET` and `EDITOR_EMAILS` (see `.env.example`).
+3. Localhost is trusted by default. Add the production domain under Auth → trusted domains.
+4. Sign up at `/auth/sign-up`, verify the email (or set the `admin` role), then sign in.
+
+Without these variables the public site still works, and `/admin` explains that
+sign-in is not configured.
 
 ## Data model notes
 

@@ -59,6 +59,11 @@ describe("videoInputSchema", () => {
     expect(video.thumbnailUrl).toBeNull();
   });
 
+  it("treats a blank duration as unknown", () => {
+    const parsed = videoInputSchema.parse(baseInput({ durationSeconds: "" }));
+    expect(parsed.durationSeconds).toBeNull();
+  });
+
   it("accepts duration as an editor timestamp", () => {
     expect(videoInputSchema.parse(baseInput({ durationSeconds: "1:02:03" })).durationSeconds).toBe(
       3723,
@@ -141,6 +146,17 @@ describe("chapterInputSchema", () => {
     expect(chapterInputSchema.safeParse({ title: "x", startSeconds: -1 }).success).toBe(false);
     expect(chapterInputSchema.safeParse({ title: "x", startSeconds: "4:61" }).success).toBe(false);
     expect(chapterInputSchema.safeParse({ title: "x", startSeconds: 1.5 }).success).toBe(false);
+  });
+
+  it("treats a blank end time as no end time (form submissions)", () => {
+    const parsed = chapterInputSchema.parse({ title: "Groove", startSeconds: "4:25", endSeconds: "" });
+    expect(parsed).toMatchObject({ startSeconds: 265, endSeconds: null });
+  });
+
+  it("requires a start time, even when it is submitted blank", () => {
+    const result = chapterInputSchema.safeParse({ title: "Groove", startSeconds: "  " });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((i) => i.path.join("."))).toEqual(["startSeconds"]);
   });
 
   it("requires the end time to be after the start time", () => {

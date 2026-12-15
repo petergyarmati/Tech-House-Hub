@@ -6,6 +6,7 @@ import {
   VIDEO_STATUSES,
   VIDEO_TYPES,
 } from "../taxonomy/controlled-values";
+import { slugify } from "../slug";
 import { parseTimestamp } from "../time";
 import { parseYouTubeVideoId, youTubeWatchUrl } from "../youtube";
 
@@ -40,19 +41,29 @@ const uniqueIds = z
   .default([])
   .refine((ids) => new Set(ids).size === ids.length, { error: "Duplicate entries are not allowed" });
 
-/** Accepts seconds as a number, or an editor-entered timestamp such as "4:25". */
+const secondsNumber = z
+  .number({ error: "Enter a time like 265, 4:25 or 1:02:03" })
+  .int({ error: "Time must be in whole seconds" })
+  .min(0, { error: "Time cannot be negative" })
+  .max(MAX_DURATION_SECONDS, { error: "Time is longer than 24 hours" });
+
+/** Editor-entered time ("4:25", "265") to seconds; blank becomes null, garbage becomes NaN. */
+function preprocessTimestamp(value: unknown) {
+  if (typeof value !== "string") return value;
+  if (value.trim() === "") return null;
+  return parseTimestamp(value) ?? Number.NaN;
+}
+
+/** Required time: seconds as a number, or a timestamp such as "4:25". */
 const timestampSeconds = z.preprocess(
-  (value) => {
-    if (typeof value !== "string") return value;
-    if (value.trim() === "") return undefined;
-    return parseTimestamp(value) ?? Number.NaN;
-  },
-  z
-    .number({ error: "Enter a time like 265, 4:25 or 1:02:03" })
-    .int({ error: "Time must be in whole seconds" })
-    .min(0, { error: "Time cannot be negative" })
-    .max(MAX_DURATION_SECONDS, { error: "Time is longer than 24 hours" }),
-);
+  preprocessTimestamp,
+  secondsNumber.nullish().refine((v) => v != null, { error: "Enter a time like 265, 4:25 or 1:02:03" }),
+).transform((v) => v as number);
+
+/** Optional time: blank, null or missing all mean "unknown". */
+const optionalTimestampSeconds = z
+  .preprocess(preprocessTimestamp, secondsNumber.nullish())
+  .transform((v) => v ?? null);
 
 // ---------------------------------------------------------------------------
 // Chapters
@@ -62,7 +73,7 @@ export const chapterInputSchema = z
   .object({
     title: z.string().trim().min(1, { error: "Chapter title is required" }).max(200),
     startSeconds: timestampSeconds,
-    endSeconds: timestampSeconds.nullish().transform((v) => v ?? null),
+    endSeconds: optionalTimestampSeconds,
     description: optionalText(1000),
   })
   .refine((c) => c.endSeconds === null || c.endSeconds > c.startSeconds, {
@@ -129,7 +140,7 @@ export const videoInputSchema = z
     channelId: z.uuid({ error: "Select a channel" }),
     thumbnailUrl: optionalHttpsUrl,
     editorialSummary: optionalText(2000),
-    durationSeconds: timestampSeconds.nullish().transform((v) => v ?? null),
+    durationSeconds: optionalTimestampSeconds,
     publishedAt: z
       .union([z.iso.date({ error: "Use the format YYYY-MM-DD" }), z.literal("")])
       .nullish()
@@ -143,6 +154,14 @@ export const videoInputSchema = z
     categoryIds: uniqueIds,
     primaryCategoryId: z.uuid().nullish().transform((v) => v ?? null),
     tagIds: uniqueIds,
+    /** Tags typed by the editor that may not exist yet; created (by slug) on save. */
+    newTagNames: z
+      .array(z.string().trim().min(1).max(60))
+      .max(20)
+      .default([])
+      .refine((names) => names.every((n) => slugify(n) !== ""), {
+        error: "Tag names need at least one letter or digit",
+      }),
     dawIds: uniqueIds,
     pluginIds: uniqueIds,
     resources: z.array(videoResourceInputSchema).max(10).default([]),
