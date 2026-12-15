@@ -54,6 +54,9 @@ describe("URL builders", () => {
 
   it("builds privacy-enhanced embed URLs", () => {
     expect(youTubeEmbedUrl(ID, 90.7)).toBe(`https://www.youtube-nocookie.com/embed/${ID}?start=90`);
+    expect(youTubeEmbedUrl(ID, 0, { autoplay: true })).toBe(
+      `https://www.youtube-nocookie.com/embed/${ID}?autoplay=1`,
+    );
   });
 
   it("builds thumbnail URLs", () => {

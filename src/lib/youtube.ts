@@ -63,11 +63,17 @@ export function youTubeWatchUrl(videoId: string, startSeconds?: number): string 
 }
 
 /** Official privacy-enhanced embed URL for the IFrame player. */
-export function youTubeEmbedUrl(videoId: string, startSeconds?: number): string {
+export function youTubeEmbedUrl(
+  videoId: string,
+  startSeconds?: number,
+  options: { autoplay?: boolean } = {},
+): string {
   const url = new URL(`https://www.youtube-nocookie.com/embed/${videoId}`);
   if (startSeconds !== undefined && startSeconds > 0) {
     url.searchParams.set("start", String(Math.floor(startSeconds)));
   }
+  // Only after an explicit user action, such as choosing a chapter.
+  if (options.autoplay) url.searchParams.set("autoplay", "1");
   return url.toString();
 }
 

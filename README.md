@@ -26,8 +26,12 @@ cp .env.example .env.local      # then adjust DATABASE_URL if needed
 docker compose up -d --wait     # local Postgres on localhost:54329
 npm run db:migrate
 npm run db:seed                 # categories, DAWs, plugins only; never videos
+npm run db:sample               # optional, local only: "[Sample]" placeholder videos
 npm run dev
 ```
+
+Remove the placeholder videos again with `npm run db:sample -- --remove`. The sample
+script refuses to run unless `DATABASE_URL` points at localhost.
 
 ## Scripts
 
@@ -41,7 +45,21 @@ npm run dev
 | `npm run db:generate` | Create a new SQL migration after changing `src/db/schema.ts` |
 | `npm run db:migrate` | Apply pending migrations to `DATABASE_URL` |
 | `npm run db:seed` | Insert initial taxonomy (idempotent; never overwrites editor changes) |
+| `npm run db:sample` | Local-only placeholder videos for UI work (`-- --remove` deletes them) |
 | `npm run db:studio` | Drizzle Studio |
+
+## Routes
+
+| Route | Purpose |
+|---|---|
+| `/` | Discover: search, editor's picks (when featured), categories, recently added |
+| `/browse` | Search and combined filters across the whole library |
+| `/categories/[slug]` | The same browse view scoped to one category |
+| `/videos/[youtubeId]` | Detail page: YouTube embed, chapters, metadata, related tutorials |
+
+Browse state lives in the URL (`?q=…&daw=fl-studio&daw=ableton-live&difficulty=beginner&sort=title&page=2`),
+so every result list is linkable. Values within one filter are OR-ed; different filters
+are AND-ed. Filters are a plain GET form, so they work without JavaScript.
 
 ## Project layout
 
@@ -54,7 +72,14 @@ src/
     client.ts               postgres-js + Drizzle client factory
     seed-taxonomy.ts        Idempotent taxonomy seed
     migrate.ts, seed.ts     CLI entry points
+    sample-data.ts          Local-only placeholder videos
+  components/               Reusable UI (video card, browse view, filters, player)
+  server/
+    db.ts                   Shared connection (server-only)
+    catalog/queries.ts      Read queries; take `db` as an argument so tests use PGlite
+    catalog/index.ts        Request-time wrappers used by Server Components
   lib/
+    search/                 URL filter parsing/serialisation, safe tsquery builder
     taxonomy/               Category seed definitions and controlled vocabularies
     validation/             Zod schemas for videos, chapters, channels
     youtube.ts              Video-ID parsing and official watch/embed URLs
@@ -76,6 +101,23 @@ src/
 - Learning-path steps can point to a video, a category, or neither (explanatory step).
 - Chapter rules are enforced twice: in the database (start ≥ 0, end > start) and in
   validation (chapters must fit inside the video's duration when it is known).
+
+## Search, rendering and caching
+
+- Search uses Postgres full-text search (`english` configuration, prefix matching) over
+  title (highest weight), tags and categories, summary, creator, DAWs and plugins, and
+  chapter titles and descriptions. Input is reduced to letters and digits before it
+  reaches `to_tsquery`. The document is built per query, which is fine for a curated
+  library of hundreds of videos; past that, persist it in an indexed column.
+- Next.js Cache Components is enabled. All catalogue reads run at request time
+  (`connection()` + `<Suspense>`): editors' changes show up immediately and builds never
+  need database access. Once the admin area exists, hot reads can move to `use cache`
+  with tag revalidation on save.
+- Known limitation: because pages stream, a missing video or category renders the
+  not-found page with HTTP 200 (plus `noindex`), and `/browse?category=…` redirects on
+  the client. A proxy rule could return real 404/308 status codes later if needed.
+- Thumbnails load directly from YouTube (`next/image` with `unoptimized`); they are not
+  proxied or re-hosted. Players use the privacy-enhanced `youtube-nocookie.com` embed.
 
 ## Database and deployment
 
